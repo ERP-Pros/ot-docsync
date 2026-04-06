@@ -1,0 +1,86 @@
+# ============================================================
+# .gitignore — OT Document Sync & RAG Portal
+# ============================================================
+# CRITICAL: Never commit secrets, credentials, or environment
+# variable files to source control. All .env files are excluded.
+# ============================================================
+
+# ---------------------------------------------------------------------------
+# Environment Variables (NEVER commit these)
+# ---------------------------------------------------------------------------
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+backend/.env
+frontend/.env
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+env.bak/
+venv.bak/
+
+# pytest
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ---------------------------------------------------------------------------
+# Node / React
+# ---------------------------------------------------------------------------
+node_modules/
+frontend/node_modules/
+frontend/build/
+frontend/.pnp
+frontend/.pnp.js
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ---------------------------------------------------------------------------
+# IDE & Editor
+# ---------------------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ---------------------------------------------------------------------------
+# Azure & Deployment
+# ---------------------------------------------------------------------------
+# Publish profiles contain credentials — never commit these
+*.PublishSettings
+*.pubxml
+
+# Azure Functions local settings
+local.settings.json

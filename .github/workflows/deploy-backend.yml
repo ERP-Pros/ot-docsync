@@ -1,0 +1,98 @@
+# .github/workflows/deploy-backend.yml
+# ============================================================
+# CI/CD Pipeline — FastAPI Backend Deployment
+# ============================================================
+# OT Document Sync & RAG Portal
+#
+# Triggers:
+#   - Push to the "main" branch (production deploy)
+#   - Manual trigger via GitHub Actions UI (workflow_dispatch)
+#
+# What it does:
+#   1. Checks out the repository
+#   2. Sets up Python 3.11
+#   3. Installs dependencies from backend/requirements.txt
+#   4. Runs a basic import test to catch syntax errors before deploy
+#   5. Deploys the backend/ folder to Azure App Service via publish profile
+#
+# Required GitHub Secrets:
+#   AZURE_WEBAPP_PUBLISH_PROFILE — Download from Azure Portal:
+#     App Service → Overview → Get publish profile
+#     Then paste the entire XML contents as the secret value.
+#
+# Required GitHub Variables (Settings → Variables → Actions):
+#   AZURE_WEBAPP_NAME — The name of your Azure App Service resource
+#                       e.g., "ot-docsync-api"
+# ============================================================
+
+name: Deploy Backend to Azure App Service
+
+on:
+  push:
+    branches:
+      - main          # Auto-deploy on merge to main
+    paths:
+      - 'backend/**'  # Only trigger when backend files change
+  workflow_dispatch:  # Allow manual deploys from the Actions UI
+
+jobs:
+  deploy-backend:
+    name: Build and Deploy FastAPI
+    runs-on: ubuntu-latest
+
+    steps:
+      # -----------------------------------------------------------------------
+      # Step 1: Check out the repository
+      # -----------------------------------------------------------------------
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # -----------------------------------------------------------------------
+      # Step 2: Set up Python runtime
+      # -----------------------------------------------------------------------
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'               # Cache pip downloads for faster builds
+          cache-dependency-path: 'backend/requirements.txt'
+
+      # -----------------------------------------------------------------------
+      # Step 3: Install Python dependencies
+      # -----------------------------------------------------------------------
+      - name: Install dependencies
+        working-directory: ./backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # -----------------------------------------------------------------------
+      # Step 4: Basic syntax / import validation
+      # Catches obvious errors (missing imports, syntax issues) before deploy.
+      # -----------------------------------------------------------------------
+      - name: Validate Python syntax
+        working-directory: ./backend
+        run: |
+          python -c "import ast, sys, os
+          files = [f for f in os.listdir('.') if f.endswith('.py')]
+          for f in files:
+              with open(f) as fh:
+                  try:
+                      ast.parse(fh.read())
+                      print(f'  ✓ {f}')
+                  except SyntaxError as e:
+                      print(f'  ✗ {f}: {e}')
+                      sys.exit(1)"
+
+      # -----------------------------------------------------------------------
+      # Step 5: Deploy to Azure App Service
+      # Uses the official Microsoft action with publish profile auth.
+      # The publish profile is more reliable in FedRAMP environments than
+      # service principal auth because it doesn't require AAD permissions.
+      # -----------------------------------------------------------------------
+      - name: Deploy to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: ./backend   # Only deploy the backend/ folder

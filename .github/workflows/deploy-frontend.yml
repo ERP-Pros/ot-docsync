@@ -1,0 +1,120 @@
+# .github/workflows/deploy-frontend.yml
+# ============================================================
+# CI/CD Pipeline — React Frontend Deployment
+# ============================================================
+# OT Document Sync & RAG Portal
+#
+# Triggers:
+#   - Push to the "main" branch (production deploy)
+#   - Pull requests to "main" (creates a preview deployment)
+#   - Manual trigger via GitHub Actions UI
+#
+# What it does:
+#   1. Checks out the repository
+#   2. Installs Node.js dependencies
+#   3. Builds the React app (npm run build)
+#   4. Deploys the build/ output to Azure Static Web Apps
+#
+# Azure Static Web Apps automatically:
+#   - Creates a staging preview URL for pull requests
+#   - Tears down the preview when the PR is closed/merged
+#   - Routes requests to the correct environment
+#
+# Required GitHub Secrets:
+#   AZURE_STATIC_WEB_APPS_API_TOKEN — Automatically added when you link
+#     your GitHub repo in the Azure Static Web Apps portal.
+#     If missing: Azure Portal → Static Web App → Manage deployment token
+#
+# Required GitHub Variables:
+#   REACT_APP_MSAL_CLIENT_ID     — Frontend App Registration client ID
+#   REACT_APP_TENANT_ID          — Azure tenant ID
+#   REACT_APP_BACKEND_CLIENT_ID  — Backend App Registration client ID
+# ============================================================
+
+name: Deploy Frontend to Azure Static Web Apps
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'frontend/**'   # Only trigger when frontend files change
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    name: Build React and Deploy
+    runs-on: ubuntu-latest
+
+    # Don't run the deploy job if a PR was closed without merging
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+
+    steps:
+      # -----------------------------------------------------------------------
+      # Step 1: Check out the repository
+      # -----------------------------------------------------------------------
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # -----------------------------------------------------------------------
+      # Step 2: Set up Node.js
+      # -----------------------------------------------------------------------
+      - name: Set up Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package-lock.json'
+
+      # -----------------------------------------------------------------------
+      # Step 3: Install dependencies
+      # -----------------------------------------------------------------------
+      - name: Install Node dependencies
+        working-directory: ./frontend
+        run: npm ci   # ci is stricter than install — uses package-lock.json exactly
+
+      # -----------------------------------------------------------------------
+      # Step 4: Build the React app
+      # MSAL config values are injected as REACT_APP_ environment variables
+      # at build time so they are baked into the static bundle.
+      # -----------------------------------------------------------------------
+      - name: Build React app
+        working-directory: ./frontend
+        env:
+          REACT_APP_MSAL_CLIENT_ID: ${{ vars.REACT_APP_MSAL_CLIENT_ID }}
+          REACT_APP_TENANT_ID: ${{ vars.REACT_APP_TENANT_ID }}
+          REACT_APP_BACKEND_CLIENT_ID: ${{ vars.REACT_APP_BACKEND_CLIENT_ID }}
+          # Disable CI=true treating warnings as errors (common React CRA behavior)
+          CI: false
+        run: npm run build
+
+      # -----------------------------------------------------------------------
+      # Step 5: Deploy to Azure Static Web Apps
+      # -----------------------------------------------------------------------
+      - name: Deploy to Azure Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}  # For PR comment deployments
+          action: 'upload'
+          app_location: './frontend'        # Root of the React app
+          output_location: 'build'          # React build output folder
+
+  # -------------------------------------------------------------------------
+  # Cleanup Job: Tears down preview environments when a PR is closed
+  # -------------------------------------------------------------------------
+  close-preview:
+    name: Close PR Preview Environment
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+
+    steps:
+      - name: Close staging environment
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: 'close'
